@@ -1893,8 +1893,11 @@ OUTPUT ruleExecOut
             with self.subTest(f'good suffix length: [{suffix_length}]'):
                 do_test(1, [fr'.+/\d+/\d+/.+[.].{{10,}}[.].{{{suffix_length}}}$'], suffix_length)
 
+        # Style 2: physical path should be <vault_root>/<data_id> (a pure integer).
+        do_test(2, [r'.+/\d+$'])
+
         # Show that an invalid style results in an error.
-        for style in [-1, 2]:
+        for style in [-1, 3]:
             with self.subTest(f'invalid style: [{style}]'):
                 do_test(style, ['-130000 SYS_INVALID_INPUT_PARAM'], expect_error=True)
 

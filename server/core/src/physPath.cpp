@@ -186,6 +186,15 @@ namespace irods
     } // create_physical_file_for_replica
 } // namespace irods
 
+// Test-only accessor: allows unit tests to set the random scheme style without
+// going through the full acSetVaultPathPolicy rule engine path.
+// Compiled only when IRODS_PHYSPATH_TEST_SET_STYLE is defined.
+#ifdef IRODS_PHYSPATH_TEST_SET_STYLE
+void irods_test_set_random_scheme_style(int style) {
+    detail::random_scheme_style = style;
+}
+#endif
+
 int
 getFileMode( dataObjInp_t *dataObjInp ) {
     int createMode;
@@ -285,6 +294,7 @@ getFilePathName( rsComm_t *rsComm, dataObjInfo_t *dataObjInfo,
     else {
         status = setPathForRandomScheme( dataObjInp->objPath,
                                          vault_path.c_str(), rsComm->clientUser.userName,
+                                         dataObjInfo,
                                          dataObjInfo->filePath );
     }
 
@@ -349,7 +359,7 @@ getVaultPathPolicy( rsComm_t *rsComm, dataObjInfo_t *dataObjInfo,
 
 int
 setPathForRandomScheme( char *objPath, const char *vaultPath, char *userName,
-                        char *outPath ) {
+                        dataObjInfo_t *dataObjInfo, char *outPath ) {
     int dir1, dir2;
     char logicalCollName[MAX_NAME_LEN];
     char logicalFileName[MAX_NAME_LEN];
@@ -374,7 +384,23 @@ setPathForRandomScheme( char *objPath, const char *vaultPath, char *userName,
                      detail::random_scheme_style,
                      detail::random_scheme_suffix_length);
 
-    if (detail::random_scheme_style == 1) {
+    if (detail::random_scheme_style == ivpp::random_scheme_style_data_id) {
+        // Style 2: use the data_id as the sole physical path component.
+        // Guarantees zone-wide uniqueness without embedding the logical filename
+        // or any timestamp in the vault path.
+        if (!dataObjInfo || dataObjInfo->dataId <= 0) {
+            rodsLog(LOG_ERROR,
+                    "setPathForRandomScheme: style 2 requires a valid dataId (got %lld)",
+                    dataObjInfo ? dataObjInfo->dataId : -1LL);
+            return SYS_INTERNAL_NULL_INPUT_ERR;
+        }
+        std::snprintf(outPath,
+                      MAX_NAME_LEN,
+                      "%s/%lld",
+                      vaultPath,
+                      dataObjInfo->dataId);
+    }
+    else if (detail::random_scheme_style == ivpp::random_scheme_style_random_suffix) {
         const auto rnd_str =
             irods::generate_random_alphanumeric_string(static_cast<std::int16_t>(detail::random_scheme_suffix_length));
         std::snprintf(outPath,
@@ -389,6 +415,7 @@ setPathForRandomScheme( char *objPath, const char *vaultPath, char *userName,
                       rnd_str.c_str());
     }
     else {
+        // Style 0 (default): <vault>/<username>/<int>/<int>/<filename>.<epoch>
         std::snprintf(outPath,
                       MAX_NAME_LEN,
                       "%s/%s/%d/%d/%s.%d",

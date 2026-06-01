@@ -41,6 +41,7 @@ int setPathForGraftPathScheme(char *objPath,
 int setPathForRandomScheme(char *objPath,
                            const char *vaultPath,
                            char *userName,
+                           DataObjInfo *dataObjInfo,
                            char *outPath);
 
 int resolveDupFilePath(RsComm *rsComm,
